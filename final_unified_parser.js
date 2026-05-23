@@ -212,38 +212,40 @@ function main() {
     console.log(`Parsing iTunesDB file from: ${itunesDbPath}`);
     const tracksData = parseITunesDB(itunesDbPath);
 
-    if (playcountsData && tracksData) {
-        console.log("Combining data...");
-        const combinedRecords = [];
-        const newHeader = ['date_played','pid','artist','album','title','play_count_user_original','play_count_user','user_rating','user_rating_common'];
-        combinedRecords.push(newHeader);
-
-        let validCombinations = 0;
-        const minLength = Math.min(playcountsData.length, tracksData.length);
-        for (let i = 0; i < minLength; i++) {
-            const track = tracksData[i];
-            const playcount = playcountsData[i];
-            
-            if (playcount.playCount > 0) {
-                combinedRecords.push([
-                    playcount.lastPlayedTimestamp,
-                    track.uniqueId,
-                    track.artist,
-                    track.album,
-                    track.title,
-                    0,
-                    playcount.playCount,
-                    playcount.rating,
-                    playcount.rating
-                ]);
-                validCombinations++;
-            }
-        }
-        
-        const output = stringify(combinedRecords);
-        fs.writeFileSync(outputPath, output);
-        console.log(`Successfully created '${outputPath}' with ${validCombinations} combined records.`);
+    if (!playcountsData || !tracksData) {
+        process.exit(1);
     }
+
+    console.log("Combining data...");
+    const combinedRecords = [];
+    const newHeader = ['date_played','pid','artist','album','title','play_count_user_original','play_count_user','user_rating','user_rating_common'];
+    combinedRecords.push(newHeader);
+
+    let validCombinations = 0;
+    const minLength = Math.min(playcountsData.length, tracksData.length);
+    for (let i = 0; i < minLength; i++) {
+        const track = tracksData[i];
+        const playcount = playcountsData[i];
+
+        if (playcount.playCount > 0) {
+            combinedRecords.push([
+                playcount.lastPlayedTimestamp,
+                track.uniqueId,
+                track.artist,
+                track.album,
+                track.title,
+                0,
+                playcount.playCount,
+                playcount.rating,
+                playcount.rating
+            ]);
+            validCombinations++;
+        }
+    }
+
+    const output = stringify(combinedRecords);
+    fs.writeFileSync(outputPath, output);
+    console.log(`Successfully created '${outputPath}' with ${validCombinations} combined records.`);
 }
 
 main();
