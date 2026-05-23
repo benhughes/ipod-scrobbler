@@ -1,0 +1,14 @@
+{
+  "name": "ipod-playcount-parser",
+  "version": "1.0.0",
+  "description": "Parse play counts from iPod Classic, Mini, and Nano databases",
+  "main": "final_unified_parser.js",
+  "scripts": {
+    "test": "node test.js"
+  },
+  "dependencies": {
+    "csv-parse": "^5.5.0",
+    "csv-stringify": "^6.4.0",
+    "yargs": "^17.7.0"
+  }
+}
