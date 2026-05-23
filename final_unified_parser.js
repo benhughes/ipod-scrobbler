@@ -1,4 +1,3 @@
-
 const fs = require('fs');
 const path = require('path');
 const { stringify } = require('csv-stringify/sync');
@@ -6,24 +5,29 @@ const yargs = require('yargs/yargs');
 const { hideBin } = require('yargs/helpers');
 
 /**
- * This script parses both the 'Play Counts' file and the 'iTunesDB' file 
- * from an iPod Classic 7th generation. It then combines the data based on the Track ID.
- * This parser is built based on the detailed documentation provided by the user from ipodlinux.org.
+ * Parses 'Play Counts' and 'iTunesDB' files from click-wheel iPods (Classic, Mini, Nano).
+ * Combines track metadata with play count data and outputs to CSV.
+ *
+ * Supports variable entry sizes across iPod generations:
+ * - 12 bytes: firmware 1.3
+ * - 16 bytes: firmware 2.0 (Mini)
+ * - 20 bytes: iTunesDB v0x0d
+ * - 28 bytes: iTunesDB v0x13+ (Classic)
+ *
+ * Based on iPodLinux.org documentation.
  */
 
 // --- Play Counts Parser ---
 function parsePlaycountsFile(filePath) {
     try {
-        const playcountsBuffer = fs.readFileSync(filePath);
-        let offset = 0;
-        while(offset < playcountsBuffer.length - 4) {
-            if (playcountsBuffer.toString('ascii', offset, offset + 4) === 'mhdp') {
-                break;
-            }
-            offset++;
+        if (!fs.existsSync(filePath)) {
+            throw new Error(`Play Counts file not found: ${filePath}`);
         }
-        if (offset >= playcountsBuffer.length - 4) throw new Error("Could not find 'mhdp' header in Play Counts file.");
-        const headerOffset = offset;
+        const playcountsBuffer = fs.readFileSync(filePath);
+        if (playcountsBuffer.toString('ascii', 0, 4) !== 'mhdp') {
+            throw new Error("Invalid Play Counts file: missing mhdp header");
+        }
+        const headerOffset = 0;
         const headerLength = playcountsBuffer.readUInt32LE(headerOffset + 4);
         const entryLength = playcountsBuffer.readUInt32LE(headerOffset + 8);
         const numEntries = playcountsBuffer.readUInt32LE(headerOffset + 12);
@@ -67,6 +71,9 @@ function parsePlaycountsFile(filePath) {
  */
 function parseITunesDB(filePath) {
     try {
+        if (!fs.existsSync(filePath)) {
+            throw new Error(`iTunesDB file not found: ${filePath}`);
+        }
         const itunesdbBuffer = fs.readFileSync(filePath);
         const tracks = []; // Will store data in an array, indexed by order
 
@@ -100,20 +107,19 @@ function parseITunesDB(filePath) {
             
             // The 'mhsd' chunk is a data set, which can contain a track list ('mhlt') or a playlist list ('mhlp').
             } else if (header === 'mhsd') {
-                let currentChildOffset = offset + headerLength;
-                const childLen = parseChunk(currentChildOffset); 
+                parseChunk(offset + headerLength);
                 chunkReturnLength = totalLengthOrNumChildren;
             
             // The 'mhlt' chunk contains the list of all songs. Its children are 'mhit' chunks.
             } else if (header === 'mhlt') {
-                const numSongs = totalLengthOrNumChildren; 
+                const numSongs = totalLengthOrNumChildren;
                 let currentTrackOffset = offset + headerLength;
                 for (let i = 0; i < numSongs; i++) {
                     const trackLen = parseChunk(currentTrackOffset);
                     if (trackLen === 0) break;
                     currentTrackOffset += trackLen;
                 }
-                chunkReturnLength = itunesdbBuffer.readUInt32LE(offset + 8);
+                chunkReturnLength = totalLengthOrNumChildren;
             
             // The 'mhit' chunk represents a single track. It contains the track's metadata.
             } else if (header === 'mhit') {
@@ -151,10 +157,8 @@ function parseITunesDB(filePath) {
                 tracks.push(trackData);
                 chunkReturnLength = totalLengthOrNumChildren;
 
-            // We are not interested in playlist data for now, so we just skip these chunks.
-            } else if (header === 'mhlp' || header === 'mhyp' || header === 'mhod') {
-                chunkReturnLength = totalLengthOrNumChildren;
             } else {
+                // Skip playlist data (mhlp, mhyp) and other chunk types
                 chunkReturnLength = totalLengthOrNumChildren;
             }
             return chunkReturnLength;
@@ -197,7 +201,7 @@ function main() {
     const day = String(now.getDate()).padStart(2, '0');
     const hours = String(now.getHours()).padStart(2, '0');
     const minutes = String(now.getMinutes()).padStart(2, '0');
-    const timestamp = `${year}-${month}-${day}-${hours}:${minutes}`;
+    const timestamp = `${year}-${month}-${day}-${hours}-${minutes}`;
     const outputFilename = `ipod-class-pc-${timestamp}.csv`;
 
     const outputPath = path.join(argv.outputDir, outputFilename);
